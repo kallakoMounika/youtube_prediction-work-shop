@@ -1,59 +1,39 @@
 import pandas as pd
+from flask import Flask, request, jsonify, send_file
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LinearRegression
 
-# Load Dataset
+app = Flask(__name__)
+FEATURES = ["Subscribers", "Total_Views", "Videos_Uploaded", "Avg_Views_Per_Video"]
+
+# Load dataset and train the model
 df = pd.read_csv("youtube_earnings.csv")
-
-print("Dataset Loaded Successfully")
-print(df.head())
-
-# Features (Inputs)
-X = df[
-    [
-        "Subscribers",
-        "Total_Views",
-        "Videos_Uploaded",
-        "Avg_Views_Per_Video"
-    ]
-]
-
-# Target (Output)
+X = df[FEATURES]
 y = df["Monthly_Earnings"]
-
-# Split Dataset
-X_train, X_test, y_train, y_test = train_test_split(
-    X,
-    y,
-    test_size=0.2,
-    random_state=42
-)
-
-# Train Model
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 model = LinearRegression()
-
 model.fit(X_train, y_train)
+accuracy = round(model.score(X_test, y_test) * 100, 1)
+print("Model trained successfully. Open http://127.0.0.1:5000")
 
-print("\nModel Trained Successfully")
 
-# Take User Inputs
-print("\nEnter Channel Details")
+@app.route("/")
+def home():
+    return send_file("index.html")
 
-subscribers = int(input("Subscribers: "))
-total_views = int(input("Total Views: "))
-videos_uploaded = int(input("Videos Uploaded: "))
-avg_views = int(input("Average Views Per Video: "))
 
-# Predict
-prediction = model.predict(
-    [[
-        subscribers,
-        total_views,
-        videos_uploaded,
-        avg_views
-    ]]
-)
+@app.route("/predict", methods=["POST"])
+def predict():
+    try:
+        data = request.get_json()
+        values = [float(data[f]) for f in FEATURES]
+        if any(v < 0 for v in values):
+            return jsonify(error="Values cannot be negative."), 400
+        result = float(model.predict(pd.DataFrame([values], columns=FEATURES))[0])
+        return jsonify(prediction=round(max(result, 0), 2), accuracy=accuracy)
+    except (KeyError, TypeError, ValueError):
+        return jsonify(error="Please fill in all fields with valid numbers."), 400
 
-print("\n================================")
-print(f"Predicted Monthly Earnings: ${prediction[0]:,.2f}")
-print("================================")
+
+if __name__ == "__main__":
+    app.run(debug=True)
